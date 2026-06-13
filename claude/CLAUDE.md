@@ -2,7 +2,7 @@
 
 ## Metadata
 - **name**: dl-code-standards
-- **version**: 2.0.0
+- **version**: 2.1.0
 - **description**: Enforce standardized deep learning code patterns for PyTorch projects. Covers logging, experiment tracking, checkpoint management, configuration, training loops, and reproducibility.
 - **trigger**: When writing or modifying Python code that uses PyTorch (`torch`, `nn.Module`, `DataLoader`, training scripts), OR when the project has DL-typical structure (`models/`, `trainers/`, `train.py`).
 
