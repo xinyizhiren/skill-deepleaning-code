@@ -1,0 +1,42 @@
+# SST-2 Sentiment Classification — BERT fine-tuning
+
+experiment_name: "sst2_bert_baseline"
+seed: 42
+output_dir: "./runs"
+device: "auto"
+notes: "BERT-base fine-tuning on SST-2 (sentiment analysis)"
+
+model:
+  name: "transformer"
+  pretrained_name: "bert-base-uncased"
+  num_classes: 2
+  pretrained: true
+  dropout: 0.1
+
+training:
+  batch_size: 16
+  num_epochs: 3
+  learning_rate: 2.0e-5
+  weight_decay: 0.01
+  optimizer: "adamw"
+  scheduler: "linear_warmup"
+  gradient_accumulation_steps: 1
+  use_amp: true
+  max_grad_norm: 1.0
+  early_stopping_patience: 3
+  early_stopping_metric: "val/loss"
+  save_every_n_epochs: 1
+  keep_last_n_checkpoints: 2
+
+data:
+  dataset_name: "sst2"
+  data_dir: "./data"
+  num_workers: 2
+  max_seq_length: 128
+  use_augmentation: false
+
+tags:
+  - "nlp"
+  - "sentiment-analysis"
+  - "bert"
+  - "baseline"

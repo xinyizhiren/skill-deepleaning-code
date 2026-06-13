@@ -2,7 +2,7 @@
 
 ## Rule Metadata
 - **rule-id**: dl-code-standards
-- **version**: 1.0.0
+- **version**: 2.0.0
 - **type**: always  # This rule is always active when working with DL code
 - **scope**: python
 - **activation**: Triggered when code contains PyTorch imports (`torch`, `torch.nn`, `torch.utils.data`), or project has DL structure (`models/`, `trainers/`, `train.py`).

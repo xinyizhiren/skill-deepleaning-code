@@ -1,28 +1,32 @@
 # Deep Learning Code Standards — Skill
 
 > **Skill 名称**: `dl-code-standards`
-> **版本**: 1.0.0
+> **版本**: 2.0.0
 > **适用模型**: Claude Code (Claude 4.x), Codex (OpenAI)
-> **触发条件**: 当用户在深度学习项目中编写/修改 Python 代码时（检测到 `torch`, `nn.Module`, `DataLoader`, `training` 等关键字，或项目包含 `models/`, `trainers/`, `train.py` 等结构时自动激活）
+> **触发条件**: 自动检测 DL 项目（`torch`, `nn.Module`, `DataLoader`, `training` 等关键字；`models/`, `trainers/`, `train.py` 等结构）
 
 ---
 
 ## 🎯 Skill 目标
 
-**核心问题**: 当前 agent 在深度学习项目中容易"打补丁式编程"——不遵循项目结构，随处 print，硬编码超参，checkpoint 格式混乱，导致项目管理崩溃。
+**核心问题**: 当前 agent 在深度学习项目中容易"打补丁式编程"——不遵循项目结构，随处 print，硬编码超参，checkpoint 格式混乱，缺乏领域适配性。
 
-**解决方案**: 本 Skill 提供一套强制 + 推荐的代码规范，agent 在生成/修改代码时自动遵循，确保代码一致性、可维护性和可复现性。
+**v2.0 升级**: 新增三层架构（Core → Domain → Override），Callback 系统，推理/评估模板，测试模板，项目脚手架，NLP Domain 支持。
 
 ---
 
 ## 📋 执行检查清单 (Checklist)
 
-Agent 在**每次生成 DL 代码**时，必须逐项检查：
+### Step 0: Domain 检测（新增）
+- [ ] 检测项目类型：`torchvision`/`PIL` → CV | `transformers`/`tokenizers` → NLP | `torchaudio` → Audio | `gym` → RL
+- [ ] 加载对应 Domain 模板
+- [ ] 如不匹配任何 Domain → 退回到 §0.3 最小合规集，标注 `# DOMAIN: custom`
 
 ### Pre-generation（写代码前）
 - [ ] 确认项目结构符合标准（§1）—— 如需新建文件，放入正确目录
-- [ ] 确认配置方案 —— 检查是否已有 `src/config.py`，如有则使用，没有则创建
-- [ ] 确认日志系统 —— 检查是否已有 `src/utils/logger.py`，禁止使用 `print()`
+- [ ] 确认配置方案 —— 检查是否已有 `src/config.py`
+- [ ] 确认日志系统 —— 禁止使用 `print()`
+- [ ] **NEW** 检查是否需要 inference 入口
 
 ### During-generation（写代码时）
 - [ ] 所有超参来自 config 对象（禁止硬编码数字）
@@ -30,6 +34,7 @@ Agent 在**每次生成 DL 代码**时，必须逐项检查：
 - [ ] 模型 forward 有 docstring（含 shape 说明）
 - [ ] 训练循环使用 AMP + Gradient Clipping
 - [ ] Checkpoint 保存/加载使用标准接口
+- [ ] **NEW** 副作用逻辑以 Callback 形式实现，不硬编码在 Trainer 中
 
 ### Post-generation（写代码后）
 - [ ] 自检：是否有 `print()` 残留
@@ -115,6 +120,22 @@ batch 级循环没有进度条 → 建议添加
 
 ---
 
+---
+
+## 🧠 Domain 自动检测（v2.0 新增）
+
+Agent 必须先判断项目类型，再加载对应模板：
+
+| 检测信号 | → Domain | 加载模板 |
+|---------|----------|---------|
+| `torchvision`, `PIL`, `transforms.v2`, `albumentations` | **CV** | `templates/domains/cv/` |
+| `transformers`, `tokenizers`, `AutoModel`, `datasets` | **NLP** | `templates/domains/nlp/` |
+| `torchaudio`, `librosa`, `wav2vec` | **Audio** | `templates/domains/audio/` |
+| `gym`, `gymnasium`, `stable_baselines3` | **RL** | `templates/domains/rl/` |
+| 以上均不匹配 | **custom** | 最小合规集 (core/) |
+
+---
+
 ## 🔄 常见场景处理流程
 
 ### 场景 1: 用户要求"写一个训练脚本"
@@ -165,23 +186,59 @@ batch 级循环没有进度条 → 建议添加
 4. 建议即使快速实验也用 ExperimentTracker 记录到 runs/quick_exp/
 ```
 
+### 场景 5: 用户要求"添加自定义训练逻辑"（Callback 模式）
+
+```
+1. 判断新逻辑是否是副作用（checkpoint/日志/样本生成等）→ 是 → 写 Callback
+2. 判断新逻辑是否改变核心训练流程 → 是 → 子类化 Trainer 或自定义 train_epoch()
+3. 不要直接在 Trainer.fit() 中加代码
+4. 新建 Callback 类，继承 Callback，覆盖需要的 hook
+5. 在 train.py 中传入 callbacks=[..., YourCallback()]
+```
+
+### 场景 6: 用户要求"运行推理/评估"
+
+```
+1. 检查是否有 inference.py → 没有则从模板创建
+2. 加载 best_model.pt / 指定 checkpoint
+3. 创建 Evaluator 实例
+4. 如果有 ground truth → evaluator.evaluate() 计算指标
+5. 如果只有预测 → evaluator.predict() 保存结果
+6. 输出格式：.npy（数组）/ .json（文本）/ .csv（表格）
+```
+
+### 场景 7: NLP 项目（新增）
+
+```
+1. 检测到 transformers/tokenizers → 激活 NLP Domain
+2. 使用 TextClassificationDataset（tokenize 逻辑在 dataset 内）
+3. 使用 TransformerClassifier（损失在 model.forward 中计算）
+4. 使用 NLPTrainer（处理 dict batch）
+5. 使用 transformers 的 scheduler（linear warmup）
+```
+
 ---
 
-## 📁 模板使用指南
+## 📁 模板使用指南（v2.0 更新）
 
-Agent 在创建新文件时，应参考 `templates/` 目录下的模板：
-
-| 需求 | 模板文件 |
-|------|---------|
-| 配置管理 | `templates/project/config.py` |
-| 日志系统 | `templates/project/utils/logger.py` |
-| 指标追踪 | `templates/project/utils/metrics.py` |
-| Checkpoint | `templates/project/utils/checkpoint.py` |
-| 数据集 | `templates/project/data/dataset.py` |
-| 模型 | `templates/project/models/model.py` |
-| 训练器 | `templates/project/trainers/trainer.py` |
+| 需求 | 模板文件 (v2.0 路径) |
+|------|---------------------|
+| 配置管理 | `templates/core/config.py` |
+| 日志系统 | `templates/core/utils/logger.py` |
+| 指标追踪 | `templates/core/utils/metrics.py` |
+| Checkpoint | `templates/core/utils/checkpoint.py` |
+| 随机种子 | `templates/core/utils/seed.py` |
+| Trainer | `templates/core/trainers/trainer.py` |
+| Callback | `templates/core/trainers/callbacks.py` |
+| 推理/评估 | `templates/core/evaluators/evaluator.py` |
 | 训练入口 | `templates/train.py` |
+| 推理入口 | `templates/inference.py` |
 | YAML 配置 | `templates/config.yaml` |
+| **CV: Dataset** | `templates/domains/cv/data/dataset.py` |
+| **CV: Model** | `templates/domains/cv/models/backbone.py` |
+| **NLP: Dataset** | `templates/domains/nlp/data/dataset.py` |
+| **NLP: Model** | `templates/domains/nlp/models/transformer.py` |
+| **NLP: Trainer** | `templates/domains/nlp/trainers/nlp_trainer.py` |
 
 ---
 
@@ -211,5 +268,10 @@ Agent 可以为项目生成合规性报告：
 | 数据管线 | Dataset 规范、transform | 5 |
 | 可复现性 | set_seed、环境记录 | 5 |
 | 代码质量 | docstring、type hints | 5 |
+| Callback 系统 | 副作用通过 Callback 实现 | 5 |
+| 推理/评估 | 有 inference.py + Evaluator | 5 |
+| Domain 适配 | 正确检测和使用 Domain 模板 | 5 |
+| 项目测试 | 有数据集/模型/训练测试 | 5 |
 
-**评分**: ≥80 合规 / 60-79 基本合规 / <60 需要整改
+**v2.0 满分**: 105（v1.0: 100）
+**评分**: ≥85 合规 / 65-84 基本合规 / <65 需要整改

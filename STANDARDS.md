@@ -8,6 +8,7 @@
 
 ## 目录
 
+0. [泛化原则](#0-泛化原则--core)  ← **NEW v2.0**
 1. [项目结构](#1-项目结构--must)
 2. [配置管理](#2-配置管理--must)
 3. [日志管理](#3-日志管理--must)
@@ -18,6 +19,71 @@
 8. [数据管线](#8-数据管线--must)
 9. [可复现性](#9-可复现性--should)
 10. [代码质量](#10-代码质量--should)
+
+---
+
+## 0. 泛化原则 🟡 CORE
+
+### 0.1 三层架构
+
+本规范采用**分层架构**，确保核心规则在所有 DL 任务中一致，同时允许领域适配：
+
+```
+Layer 1: Universal Core (始终生效)
+  Config → Logging → Checkpoint → Seed
+  适用于所有 DL 项目的通用规范
+
+Layer 2: Domain Adaptor (按任务类型激活)
+  CV │ NLP │ Audio │ RL │ GNN │ Tabular
+  每个 Domain 提供专属的 Dataset / Model / Metrics 模板
+
+Layer 3: Project Override (用户创新空间)
+  通过 Callback / Hook / 子类化注入创新代码
+  基础设施代码不变，创新代码有明确插入点
+```
+
+### 0.2 Domain 自动检测
+
+Agent 根据代码特征自动判断项目类型并加载对应 Domain：
+
+| 检测信号 | 任务类型 | 加载 Domain |
+|---------|--------|------------|
+| `torchvision`, `PIL`, `transforms.v2`, `albumentations` | **CV** | `domains/cv/` |
+| `transformers`, `tokenizers`, `AutoModel`, `AutoTokenizer` | **NLP** | `domains/nlp/` |
+| `torchaudio`, `librosa`, `melspectrogram`, `wav2vec` | **Audio** | `domains/audio/` |
+| `gym`, `gymnasium`, `stable_baselines3`, `replay_buffer` | **RL** | `domains/rl/` |
+| `torch_geometric`, `dgl`, `Graph`, `MessagePassing` | **GNN** | `domains/gnn/` |
+
+### 0.3 最小合规集 (Minimum Compliance)
+
+当项目高度创新、模板无法直接匹配时，退回到**最小合规集**。至少满足以下 4 点即视为合规：
+
+| 最小要求 | 对应模板 |
+|---------|---------|
+| 配置管理（dataclass/YAML） | `templates/core/config.py` |
+| 日志系统（logging，无 print） | `templates/core/utils/logger.py` |
+| Checkpoint 格式标准 | `templates/core/utils/checkpoint.py` |
+| 随机种子设置 | `templates/core/utils/seed.py` |
+
+其他方面允许自由创新，但必须在项目 README 或 `train.py` 头部标注：
+
+```python
+# DOMAIN: custom
+# DESCRIPTION: 自定义强化学习 + 对比学习混合训练
+# MINIMAL_COMPLIANCE: config, logging, checkpoint, seed
+```
+
+### 0.4 创新代码标注规范
+
+在代码中明确标注哪些部分可以自由修改、哪些不能动：
+
+```python
+# ── STANDARD: 不要修改此行以下的基础设施代码 ──
+# 如需自定义，通过 Callback 或子类化实现
+
+# ── CUSTOMIZE: 以下是用户自定义代码，可自由修改 ──
+# 修改时请保持 docstring 和 type hints
+```
 
 ---
 
@@ -1081,22 +1147,127 @@ class MyModel(nn.Module):
 
 ---
 
-## Agent 行为规范
+## 11. Callback 系统 🟡 SHOULD
+
+### 11.1 设计原则
+
+Callback 解耦训练核心逻辑与副作用（checkpoint、early stopping、日志等），让 Trainer 保持纯净，用户可以自由组合需要的行为。
+
+```python
+# ✅ 正确: 通过 Callback 注入行为
+trainer = Trainer(
+    model, train_loader, val_loader, criterion, optimizer, cfg,
+    callbacks=[
+        EarlyStopping(patience=10, monitor="val/loss"),
+        ModelCheckpoint(ckpt_dir),
+        TensorBoardCallback(writer),
+        NanMonitor(mode="abort"),
+    ],
+)
+```
+
+### 11.2 标准 Callback 接口
+
+```python
+class Callback:
+    def on_train_begin(self, trainer): ...
+    def on_train_end(self, trainer): ...
+    def on_epoch_begin(self, trainer, epoch): ...
+    def on_epoch_end(self, trainer, epoch, metrics): ...
+    def on_batch_begin(self, trainer, batch_idx, batch): ...
+    def on_batch_end(self, trainer, batch_idx, loss): ...
+```
+
+### 11.3 内置 Callback 列表
+
+| Callback | 功能 |
+|----------|------|
+| `EarlyStopping` | 指标不改善时停止训练 |
+| `ModelCheckpoint` | 定期/最佳/最新 checkpoint 保存 |
+| `LRSchedulerCallback` | Step LR scheduler |
+| `TensorBoardCallback` | 写入 TensorBoard 日志 |
+| `ConsoleLogger` | 标准化 epoch 摘要输出 |
+| `NanMonitor` | NaN/Inf 检测（abort/skip/warn） |
+| `GenerateSamples` | GAN/生成式任务：定期生成样本 |
+
+---
+
+## 12. 推理与评估 🔴 MUST
+
+### 12.1 Evaluator 标准接口
+
+```python
+# ✅ 正确: templates/core/evaluators/evaluator.py
+class Evaluator:
+    def __init__(self, model, device, transform_fn=None): ...
+    
+    @torch.no_grad()
+    def predict(self, dataloader) -> np.ndarray: ...
+    
+    def evaluate(self, dataloader, metrics) -> Dict[str, float]: ...
+    
+    def save_predictions(self, predictions, path): ...
+```
+
+### 12.2 推理入口规范
+
+`inference.py` 必须：
+- 通过 `--checkpoint` 加载模型
+- 批量推理 + 进度条
+- 可选：如果有 ground truth，输出指标
+- 保存结果为 `.npy`/`.npz`/`.json`
+- 使用 `logger.info` 而非 `print`
+
+---
+
+## 13. Domain 适配规范 🟡 SHOULD
+
+### 13.1 适配原则
+
+- **Core 不妥协**：`utils/{logger,checkpoint,metrics,seed}.py` 在所有 Domain 中完全一致
+- **Domain 可替换**：`data/dataset.py`, `models/model.py` 按 Domain 选择模板
+- **Trainer 可扩展**：通过 Callback 注入 Domain 特定逻辑
+
+### 13.2 Domain 模板速查
+
+| Domain | Dataset 模板 | Model 模板 | Trainer 模板 |
+|--------|-------------|-----------|-------------|
+| **CV** | `ImageDataset` (PIL → tensor) | `CNNClassifier` | `Trainer` |
+| **NLP** | `TextClassificationDataset` (tokenize) | `TransformerClassifier` | `NLPTrainer` |
+
+### 13.3 自定义 Domain
+
+当现有 Domain 不匹配时：
+
+```python
+# DOMAIN: custom_multi_modal
+# DESCRIPTION: CLIP-style vision-language model
+# INHERITS: core config, logging, checkpoint, seed
+# CUSTOM: custom Dataset, custom Model, custom loss
+```
+
+---
+
+## Agent 行为规范 v2
 
 ### 写新代码时
-1. **必须**按 §1 标准目录结构创建文件
+1. **必须**判断项目 Domain（CV/NLP/Audio/...）并加载对应模板
 2. **必须**使用 §2 的配置管理方案（禁止硬编码超参）
 3. **必须**使用 §3 的 logging 方案（禁止 print）
 4. **必须**遵循 §6 的 checkpoint 格式
-5. **建议**复制最接近的模板文件作为起点
+5. **必须**使用 Callback 系统（不硬编码副作用逻辑）
+6. **必须**提供 inference.py 入口
+7. **建议**复制最接近的 Domain 模板作为起点
+8. **如果 Domain 不匹配**，退回到 §0.3 最小合规集
 
 ### 修改已有代码时
 1. 先检查当前代码是否违反 MUST 规则
 2. 如有违反，先修正再添加新功能
 3. 不要同时在代码中混用规范和反模式
 4. 修改模型时同步更新 docstring 中的 shape 说明
+5. 新增逻辑应该以 Callback 形式添加，而非直接修改 Trainer
 
 ### 用户要求不规范写法时
 1. 警告用户该做法违反规范
 2. 给出规范的替代方案
-3. 如果用户坚持，标注 `# HACK:` 或 `# TODO:` 注释说明
+3. 如果用户坚持，标注 `# HACK:` 或 `# CUSTOM_OVERRIDE:` 注释说明
