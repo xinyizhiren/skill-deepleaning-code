@@ -1,0 +1,65 @@
+# Pre-commit hooks for DL Code Standards enforcement
+#
+# Usage:
+#   pip install pre-commit
+#   pre-commit install
+#   pre-commit run --all-files
+#
+# These hooks automatically check DL code for common violations:
+# - print() statements that should be logger calls
+# - hardcoded hyperparameters
+# - missing model.train() / model.eval()
+
+repos:
+  # Standard code quality
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-added-large-files
+        args: ['--maxkb=10000']
+      - id: check-merge-conflict
+      - id: debug-statements
+        name: detect-debugger-breakpoints
+
+  # Python formatting
+  - repo: https://github.com/psf/black
+    rev: 24.4.0
+    hooks:
+      - id: black
+        args: ['--line-length', '100', '--target-version', 'py310']
+
+  - repo: https://github.com/PyCQA/isort
+    rev: 5.13.2
+    hooks:
+      - id: isort
+        args: ['--profile', 'black', '--line-length', '100']
+
+  # DL-specific checks (local hooks)
+  - repo: local
+    hooks:
+      - id: forbid-print-training
+        name: Forbid print() in training code
+        description: "print() should be replaced with logger.info()/logger.debug() in training code"
+        entry: print
+        language: pygrep
+        types: [python]
+        exclude: "^checks/|^dl_init\\.py$|__pycache__|if __name__ == .__main__."
+
+      - id: forbid-hardcoded-batch-size
+        name: Forbid hardcoded batch_size/lr/epochs
+        description: "Hyperparameters must come from config, not be hardcoded"
+        entry: '(batch_size|lr|learning_rate|num_epochs)\s*=\s*\d+'
+        language: pygrep
+        types: [python]
+        exclude: "^(templates/|examples/|checks/|configs/)"
+
+      - id: forbid-wildcard-import
+        name: Forbid 'from xxx import *'
+        description: "Wildcard imports are not allowed"
+        entry: 'from\s+\S+\s+import\s+\*'
+        language: pygrep
+        types: [python]

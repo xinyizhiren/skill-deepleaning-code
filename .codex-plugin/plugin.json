@@ -1,0 +1,12 @@
+{
+  "name": "dl-code-standards",
+  "version": "2.0.0",
+  "description": "Deep Learning code standards for AI agents — standardized logging, config management, checkpoint format, experiment tracking, and domain-specific templates (CV, NLP, Audio).",
+  "author": "xinyizhiren",
+  "homepage": "https://github.com/xinyizhiren/skill-deepleaning-code",
+  "rules": [
+    "codex/.codex/rules/dl-standards.md"
+  ],
+  "categories": ["Machine Learning", "Python", "Productivity"],
+  "tags": ["deep-learning", "pytorch", "code-standards", "templates"]
+}

@@ -83,6 +83,40 @@ TEMPLATES = {
         },
         "init_files": [],
     },
+    "audio_classification": {
+        "description": "Audio classification (mel spectrogram + CNN/Encoder)",
+        "extends": "core",
+        "dirs": [],
+        "copy": {
+            TEMPLATES_DOMAINS / "audio" / "data" / "dataset.py": "src/data/dataset.py",
+            TEMPLATES_DOMAINS / "audio" / "data" / "transforms.py": "src/data/transforms.py",
+            TEMPLATES_DOMAINS / "audio" / "models" / "encoder.py": "src/models/model.py",
+        },
+        "init_files": [],
+    },
+    "rl": {
+        "description": "Reinforcement Learning (DQN/PPO) (extends: core)",
+        "extends": "core",
+        "dirs": [],
+        "copy": {
+            TEMPLATES_DOMAINS / "rl" / "data" / "dataset.py": "src/data/buffer.py",
+            TEMPLATES_DOMAINS / "rl" / "models" / "policy.py": "src/models/policy.py",
+            TEMPLATES_DOMAINS / "rl" / "trainers" / "rl_trainer.py": "src/trainers/rl_trainer.py",
+            TEMPLATES_DOMAINS / "rl" / "env_utils.py": "src/env_utils.py",
+        },
+        "init_files": [],
+    },
+    "gnn": {
+        "description": "Graph Neural Networks (GCN/GAT/GIN) (extends: core)",
+        "extends": "core",
+        "dirs": [],
+        "copy": {
+            TEMPLATES_DOMAINS / "gnn" / "data" / "dataset.py": "src/data/dataset.py",
+            TEMPLATES_DOMAINS / "gnn" / "models" / "gnn_model.py": "src/models/model.py",
+            TEMPLATES_DOMAINS / "gnn" / "trainers" / "gnn_trainer.py": "src/trainers/gnn_trainer.py",
+        },
+        "init_files": [],
+    },
 }
 
 

@@ -1,0 +1,22 @@
+{
+  "name": "dl-code-standards-marketplace",
+  "interface": {
+    "displayName": "DL Code Standards v2.0"
+  },
+  "plugins": [
+    {
+      "name": "dl-code-standards",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/xinyizhiren/skill-deepleaning-code.git",
+        "path": "./",
+        "ref": "master"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Machine Learning"
+    }
+  ]
+}
