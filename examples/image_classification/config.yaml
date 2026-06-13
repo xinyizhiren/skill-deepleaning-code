@@ -1,0 +1,40 @@
+# CIFAR-10 Image Classification Configuration
+
+experiment_name: "cifar10_cnn_baseline"
+seed: 42
+output_dir: "./runs"
+device: "auto"
+notes: "Baseline CNN training on CIFAR-10"
+
+model:
+  name: "cifar10_cnn"
+  num_classes: 10
+  pretrained: false
+  dropout: 0.3
+
+training:
+  batch_size: 128
+  num_epochs: 30
+  learning_rate: 0.001
+  weight_decay: 0.0005
+  optimizer: "adamw"
+  scheduler: "cosine"
+  gradient_accumulation_steps: 1
+  use_amp: true
+  max_grad_norm: 1.0
+  early_stopping_patience: 10
+  early_stopping_metric: "val/loss"
+  save_every_n_epochs: 5
+  keep_last_n_checkpoints: 3
+
+data:
+  dataset_name: "cifar10"
+  data_dir: "./data"
+  num_workers: 2
+  image_size: 32
+  use_augmentation: true
+
+tags:
+  - "baseline"
+  - "cifar10"
+  - "cnn"
